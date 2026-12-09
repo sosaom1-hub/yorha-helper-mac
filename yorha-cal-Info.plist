@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>local.yorha.helper.calendar</string>
+	<key>CFBundleName</key>
+	<string>YoRHa Helper Calendar</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>YoRHa Helper shows your upcoming events in the YoRHa Terminal wallpaper's calendar. Nothing leaves this Mac.</string>
+</dict>
+</plist>

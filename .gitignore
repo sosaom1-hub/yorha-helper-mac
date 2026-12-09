@@ -1,0 +1,8 @@
+state.json
+*.tmp
+pid
+yorha-input
+.DS_Store
+__pycache__/
+wallpaper-orig/
+yorha-cal

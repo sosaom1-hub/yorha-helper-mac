@@ -1,0 +1,113 @@
+--- a/main.js
++++ b/main.js
+@@ -1028,11 +1028,42 @@
+         link.next = 0;
+         refreshLinkUi();
+       });
++  }
++
++  // [mac patch] Where the title field is on screen and its colours, so the macOS helper can lay its own
++  // text field exactly over it ('' when the field is not shown: the helper falls back to its dialog).
++  function macFieldQ() {
++    const el = document.getElementById('ed-input');
++    const r = el && el.getBoundingClientRect();
++    if (!r || r.width < 20 || r.height < 10) return '';
++    const cs = getComputedStyle(document.body);
++    const rgb = (v) => cs.getPropertyValue(v).trim().replace(/\s+/g, '');
++    const fs = parseFloat(getComputedStyle(el).fontSize) || 20;
++    return '&x=' + Math.round(r.left) + '&y=' + Math.round(r.top) + '&w=' + Math.round(r.width) + '&h=' + Math.round(r.height) +
++      '&vw=' + window.innerWidth + '&vh=' + window.innerHeight + '&fs=' + Math.round(fs) +
++      '&ink=' + encodeURIComponent(rgb('--ink-rgb')) + '&paper=' + encodeURIComponent(rgb('--paper-rgb'));
+   }
+ 
++  // [mac patch] Mac Calendar events from the macOS YoRHa Helper, added after the 'Calendar entries as text' property.
++  const macCal = { next: 0, text: '' };
++  function macCalTick(now) {
++    const want = [base.calEntries, macCal.text].filter(Boolean).join(' | ');
++    if (cfg.calEntries !== want && !('calEntries' in overrides)) {
++      cfg.calEntries = want;
++      planner.apply(); // re-reads the entries and redraws the calendar and agenda
++    }
++    if (!linkReady() || now < macCal.next) return;
++    macCal.next = now + 30000; // the helper answers from memory; its watcher updates on every calendar change
++    fetch(LINK + 'calendar?' + keyQ(), { method: 'POST', cache: 'no-store' })
++      .then((r) => r.json())
++      .then((j) => { if (j && j.ok && typeof j.text === 'string') macCal.text = j.text.slice(0, 20000); else macCal.next = now + 30000; })
++      .catch(() => { macCal.next = now + 60000; });
++  }
++
+   // Looks for the helper once at start, then only while the controls are on screen
+   // (every 20 s, or every minute while it is missing).
+   function linkTick(now) {
++    if (cfg.helper) macCalTick(now);
+     if (!cfg.helper || linkHeld() || now < link.next) return;
+     const setup = nav.place === 'system' && nav.sel === 'helper';
+     const shown = (nav.place ? (nav.place === 'intel' && nav.sel === 'now') || setup || nav.place === 'apps'
+@@ -1103,7 +1134,7 @@
+       const ek = { cal: K('CALENDAR'), sched: K('WEEKLY SCHEDULE'), order: K('DAILY ORDERS'), app: K('APPS') }[kind] || K('TITLE');
+       const q = '?' + keyQ() + '&kind=' + encodeURIComponent(kind) + '&lang=' + encodeURIComponent(I18N.code) +
+         '&p=' + encodeURIComponent(T(ek) + ' // ' + T('TITLE')) + '&t=' + encodeURIComponent(text || '') + '&n=' + max +
+-        '&ok=' + encodeURIComponent(T('DONE')) + '&cancel=' + encodeURIComponent(T('CANCEL'));
++        '&ok=' + encodeURIComponent(T('DONE')) + '&cancel=' + encodeURIComponent(T('CANCEL')) + macFieldQ();
+       // The helper closes its text box after 3 minutes (older ones later); this only frees a helper that hung.
+       const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+       const to = setTimeout(() => { if (ctl) ctl.abort(); }, 600000);
+--- a/planner.js
++++ b/planner.js
+@@ -1504,6 +1504,11 @@
+     }
+ 
+     function saveEditor() {
++      // [mac patch] SAVE clicked while the helper's field is still open: save once its text is back.
++      if (ed.waiting) {
++        ed.saveAfter = true;
++        return;
++      }
+       commitPy();
+       ed.hc = false;
+       const v = ed.v;
+@@ -1600,9 +1605,10 @@
+       commitPy();
+       ed.hc = false;
+       ed.waiting = true;
++      ed.saveAfter = false;
+       $('ed-pc').classList.add('off');
+       // The helper's box does not take the keyboard by itself (so no page can catch keys typed elsewhere).
+-      ed.tip = T('Click the window that opened, type there, then press Enter.');
++      ed.tip = T('Type, then press Enter. Esc cancels.'); // [mac patch] the helper's field sits over this one
+       renderTitle();
+       api.ask(ed.kind, ed.title, ed.max).then((res) => {
+         ed.waiting = false;
+@@ -1617,6 +1623,10 @@
+         }
+         renderTitle();
+         relabelKeys();
++        if (ed.saveAfter) {
++          ed.saveAfter = false;
++          if (typeof res.text === 'string') saveEditor();
++        }
+       });
+     });
+ 
+--- a/style.css
++++ b/style.css
+@@ -1,5 +1,10 @@
+ /* YoRHa Terminal -- fan-made NieR:Automata style web wallpaper. All visuals are CSS/canvas, no game assets. */
+ 
++/* [mac patch] Bahnschrift is Windows-only: IBM Plex Sans Thai (OFL, fonts/) for Thai and Latin on macOS.
++   Light is the normal weight, matching "Bahnschrift Light". */
++@font-face { font-family: "YoRHa Plex"; src: url("fonts/IBMPlexSansThai-Light.ttf") format("truetype"); font-weight: 100 450; }
++@font-face { font-family: "YoRHa Plex"; src: url("fonts/IBMPlexSansThai-Regular.ttf") format("truetype"); font-weight: 451 900; }
++
+ * { box-sizing: border-box; }
+ 
+ html, body {
+@@ -34,7 +39,7 @@
+   --head: rgba(var(--head-rgb), 0.9);
+   --drop: rgba(var(--ink-rgb), 0.13);
+ 
+-  --font: "Bahnschrift Light", "Bahnschrift", "Segoe UI Light", "Segoe UI", sans-serif;
++  --font: "Bahnschrift Light", "Bahnschrift", "YoRHa Plex", "Segoe UI Light", "Segoe UI", sans-serif;
+ 
+   background: var(--bg);
+   color: var(--ink);
